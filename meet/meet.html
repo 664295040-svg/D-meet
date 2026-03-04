@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Meet Prototype</title>
+    
+    <!-- นำเข้า Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- นำเข้า Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* สไตล์สำหรับอนิเมชันตอนคนพูด (เส้นเสียง) */
+        .speaking-bar {
+            width: 4px;
+            background-color: #60A5FA;
+            border-radius: 9999px;
+            animation: bounce 1s infinite;
+        }
+        .speaking-bar:nth-child(1) { height: 8px; }
+        .speaking-bar:nth-child(2) { height: 12px; animation-delay: 0.1s; }
+        .speaking-bar:nth-child(3) { height: 10px; animation-delay: 0.2s; }
+
+        @keyframes bounce {
+            0%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(0.5); }
+        }
+
+        /* ซ่อน Scrollbar ของช่องแชทแต่ยังเลื่อนได้ */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-[#202124] text-white font-sans overflow-hidden">
+
+    <div class="flex flex-col h-screen">
+        
+        <!-- พื้นที่หลัก (Video Grid + Sidebar) -->
+        <div class="flex-1 flex overflow-hidden relative">
+            
+            <!-- Video Grid -->
+            <div id="video-grid" class="flex-1 p-4 grid gap-4 transition-all duration-300 grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
+                <!-- วิดีโอจะถูกสร้างด้วย JavaScript -->
+            </div>
+
+            <!-- แถบด้านข้าง (Chat) -->
+            <div id="chat-sidebar" class="hidden w-full md:w-80 lg:w-96 bg-white text-gray-800 flex-col h-full transform transition-transform duration-300 rounded-l-2xl shadow-2xl z-20 absolute right-0 md:relative md:rounded-l-none md:shadow-none">
+                <!-- Header แชท -->
+                <div class="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 md:bg-white md:rounded-tr-2xl">
+                    <h2 class="text-lg font-semibold flex items-center gap-2">
+                        <i data-lucide="message-square" class="text-blue-600 w-5 h-5"></i>
+                        ข้อความในสาย
+                    </h2>
+                    <button id="close-chat-btn" class="md:hidden p-2 hover:bg-gray-200 rounded-full">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- พื้นที่แสดงข้อความ -->
+                <div id="chat-messages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-4 no-scrollbar">
+                    <div class="text-xs text-center text-gray-500 bg-gray-100 py-1 px-3 rounded-full mx-auto mb-2">
+                        ข้อความจะแสดงเฉพาะคนที่อยู่ในสายเท่านั้น
+                    </div>
+                    <!-- ข้อความแชทจะถูกใส่ตรงนี้ -->
+                </div>
+
+                <!-- ช่องพิมพ์ข้อความ -->
+                <div class="p-4 border-t border-gray-200 bg-gray-50">
+                    <form id="chat-form" class="flex items-center gap-2 bg-white border border-gray-300 rounded-full px-4 py-2 focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent">
+                        <input 
+                            type="text" 
+                            id="chat-input"
+                            placeholder="ส่งข้อความถึงทุกคน" 
+                            class="flex-1 outline-none bg-transparent text-sm text-gray-800"
+                            autocomplete="off"
+                        />
+                        <button type="button" class="text-gray-400 hover:text-gray-600">
+                            <i data-lucide="smile" class="w-5 h-5"></i>
+                        </button>
+                        <button 
+                            type="submit" 
+                            id="send-btn"
+                            disabled
+                            class="p-1 rounded-full text-gray-300"
+                        >
+                            <i data-lucide="send" class="w-5 h-5"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- แถบควบคุมด้านล่าง (Bottom Control Bar) -->
+        <div class="h-20 bg-[#202124] flex items-center justify-between px-4 lg:px-6 select-none z-30">
+            
+            <!-- ซ้าย: ข้อมูลการประชุม -->
+            <div class="hidden md:flex items-center gap-4 w-1/4">
+                <div id="time-display" class="text-sm font-medium">10:00</div>
+                <div class="h-4 w-px bg-gray-600"></div>
+                <div class="text-sm font-medium truncate">ทีมประชุมโปรเจกต์ (xky-abcd-qwe)</div>
+            </div>
+
+            <!-- กลาง: ปุ่มควบคุมหลัก -->
+            <div class="flex items-center justify-center gap-3 w-full md:w-2/4">
+                <button id="mic-btn" class="h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#3c4043] hover:bg-[#4a4d51] text-white" title="เปิด/ปิดไมโครโฟน">
+                    <i data-lucide="mic" class="w-[22px] h-[22px]"></i>
+                </button>
+
+                <button id="video-btn" class="h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#3c4043] hover:bg-[#4a4d51] text-white" title="เปิด/ปิดกล้อง">
+                    <i data-lucide="video" class="w-[22px] h-[22px]"></i>
+                </button>
+
+                <button class="h-12 w-12 rounded-full bg-[#3c4043] hover:bg-[#4a4d51] flex items-center justify-center transition-colors hidden sm:flex text-white" title="แชร์หน้าจอ">
+                    <i data-lucide="monitor-up" class="w-[22px] h-[22px]"></i>
+                </button>
+
+                <button class="h-12 w-12 rounded-full bg-[#3c4043] hover:bg-[#4a4d51] flex items-center justify-center transition-colors hidden sm:flex text-white" title="ยกมือขึ้น">
+                    <i data-lucide="hand" class="w-[22px] h-[22px]"></i>
+                </button>
+
+                <button class="h-12 w-12 rounded-full bg-[#3c4043] hover:bg-[#4a4d51] flex items-center justify-center transition-colors text-white" title="ตัวเลือกเพิ่มเติม">
+                    <i data-lucide="more-vertical" class="w-[22px] h-[22px]"></i>
+                </button>
+
+                <button class="h-12 px-6 ml-2 rounded-full bg-[#ea4335] hover:bg-red-600 flex items-center justify-center transition-all text-white font-medium gap-2 shadow-md hover:shadow-lg" title="ออกจากสาย">
+                    <i data-lucide="phone-off" class="w-[22px] h-[22px]"></i>
+                    <span class="hidden sm:inline">วางสาย</span>
+                </button>
+            </div>
+
+            <!-- ขวา: เครื่องมือเสริม -->
+            <div class="flex items-center justify-end gap-2 w-1/4">
+                <button class="p-3 text-gray-300 hover:text-white hover:bg-[#3c4043] rounded-full transition-colors hidden lg:block" title="รายละเอียดการประชุม">
+                    <i data-lucide="info" class="w-6 h-6"></i>
+                </button>
+                
+                <button class="p-3 text-gray-300 hover:text-white hover:bg-[#3c4043] rounded-full transition-colors relative" title="ผู้เข้าร่วม">
+                    <i data-lucide="users" class="w-6 h-6"></i>
+                    <span class="absolute top-1 right-1 bg-[#3c4043] text-xs px-1.5 py-0.5 rounded-full font-bold">4</span>
+                </button>
+                
+                <button id="chat-toggle-btn" class="p-3 text-gray-300 hover:text-white hover:bg-[#3c4043] rounded-full transition-colors relative" title="แชท">
+                    <i data-lucide="message-square" class="w-6 h-6"></i>
+                    <span id="chat-noti-dot" class="absolute top-2 right-2 w-2.5 h-2.5 bg-blue-500 rounded-full border-2 border-[#202124]"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // State
+        let isMuted = false;
+        let isVideoOff = false;
+        let isChatOpen = false;
+
+        // ข้อมูลจำลองของผู้เข้าร่วมประชุม
+        const participants = [
+            { id: 1, name: 'คุณ (สมชาย)', initial: 'ส', color: 'bg-blue-500', isSpeaking: false, isMuted: false, isVideoOn: true },
+            { id: 2, name: 'คุณวิภาวรรณ', initial: 'ว', color: 'bg-green-500', isSpeaking: true, isMuted: false, isVideoOn: true },
+            { id: 3, name: 'คุณณัฐพล (Dev)', initial: 'ณ', color: 'bg-purple-500', isSpeaking: false, isMuted: true, isVideoOn: false },
+            { id: 4, name: 'ผู้จัดการฝ่ายขาย', initial: 'ผ', color: 'bg-orange-500', isSpeaking: false, isMuted: true, isVideoOn: true },
+        ];
+
+        // ข้อมูลจำลองของแชท
+        let messages = [
+            { id: 1, sender: 'คุณวิภาวรรณ', time: '10:02', text: 'สวัสดีค่ะทุกคน ได้ยินเสียงชัดเจนไหมคะ?' },
+            { id: 2, sender: 'คุณณัฐพล (Dev)', time: '10:03', text: 'ชัดเจนครับ ภาพก็ชัดครับ' },
+            { id: 3, sender: 'ผู้จัดการฝ่ายขาย', time: '10:05', text: 'เดี๋ยวผมขอเตรียมแชร์สไลด์สักครู่นะครับ' },
+        ];
+
+        // Elements
+        const videoGrid = document.getElementById('video-grid');
+        const chatSidebar = document.getElementById('chat-sidebar');
+        const chatMessages = document.getElementById('chat-messages');
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const chatToggleBtn = document.getElementById('chat-toggle-btn');
+        const chatNotiDot = document.getElementById('chat-noti-dot');
+        const micBtn = document.getElementById('mic-btn');
+        const videoBtn = document.getElementById('video-btn');
+        const timeDisplay = document.getElementById('time-display');
+
+        // อัปเดตเวลา
+        function updateTime() {
+            const now = new Date();
+            timeDisplay.innerText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // เรนเดอร์ผู้เข้าร่วม (Video Grid)
+        function renderParticipants() {
+            videoGrid.innerHTML = '';
+            
+            participants.forEach(p => {
+                const isLocalUser = p.id === 1;
+                const _isVideoOff = isLocalUser ? isVideoOff : !p.isVideoOn;
+                const _isMuted = isLocalUser ? isMuted : p.isMuted;
+                
+                const participantEl = document.createElement('div');
+                participantEl.className = `relative bg-[#3c4043] rounded-2xl overflow-hidden flex flex-col items-center justify-center group ${p.isSpeaking ? 'ring-4 ring-blue-500' : ''}`;
+                
+                let avatarHTML = '';
+                if (_isVideoOff) {
+                    avatarHTML = `<div class="w-32 h-32 rounded-full ${p.color} flex items-center justify-center text-5xl text-white font-medium shadow-lg">${p.initial}</div>`;
+                } else {
+                    avatarHTML = `
+                        <div class="absolute inset-0 bg-gradient-to-br from-gray-700 to-gray-900 flex items-center justify-center">
+                            <div class="w-32 h-32 rounded-full ${p.color} flex items-center justify-center text-5xl text-white opacity-20">${p.initial}</div>
+                        </div>`;
+                }
+
+                let muteIconHTML = _isMuted ? `<i data-lucide="mic-off" class="text-red-500 w-4 h-4"></i>` : '';
+                
+                let speakingAnimHTML = p.isSpeaking ? `
+                    <div class="flex gap-0.5 items-end h-4 ml-1">
+                        <div class="speaking-bar"></div>
+                        <div class="speaking-bar"></div>
+                        <div class="speaking-bar"></div>
+                    </div>` : '';
+
+                participantEl.innerHTML = `
+                    ${avatarHTML}
+                    <div class="absolute bottom-4 left-4 bg-black/60 backdrop-blur-sm px-3 py-1.5 rounded-lg flex items-center gap-2 text-sm z-10">
+                        ${muteIconHTML}
+                        ${speakingAnimHTML}
+                        <span class="truncate max-w-[120px] ml-1">${p.name}</span>
+                    </div>
+                    <button class="absolute top-4 right-4 bg-black/50 p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-black/80">
+                        <i data-lucide="pin" class="w-[18px] h-[18px]"></i>
+                    </button>
+                `;
+                videoGrid.appendChild(participantEl);
+            });
+
+            // สร้างไอคอนใหม่ที่เพิ่งถูกเติมลงใน DOM
+            lucide.createIcons();
+        }
+
+        // เรนเดอร์ข้อความแชท
+        function renderMessages() {
+            // เก็บ element แจ้งเตือนอันแรกไว้
+            const noticeHtml = `
+                <div class="text-xs text-center text-gray-500 bg-gray-100 py-1 px-3 rounded-full mx-auto mb-2">
+                    ข้อความจะแสดงเฉพาะคนที่อยู่ในสายเท่านั้น
+                </div>`;
+            
+            let msgsHtml = messages.map(msg => `
+                <div class="flex flex-col gap-1">
+                    <div class="flex items-baseline gap-2">
+                        <span class="font-semibold text-sm">${msg.sender}</span>
+                        <span class="text-xs text-gray-500">${msg.time}</span>
+                    </div>
+                    <div class="text-sm bg-gray-100 p-3 rounded-lg rounded-tl-none">
+                        ${msg.text}
+                    </div>
+                </div>
+            `).join('');
+
+            chatMessages.innerHTML = noticeHtml + msgsHtml;
+            chatMessages.scrollTop = chatMessages.scrollHeight; // เลื่อนลงล่างสุดอัตโนมัติ
+        }
+
+        // จัดการเปิด/ปิดแชท
+        function toggleChat() {
+            isChatOpen = !isChatOpen;
+            
+            if (isChatOpen) {
+                chatSidebar.classList.remove('hidden');
+                chatSidebar.classList.add('flex');
+                chatToggleBtn.className = "p-3 rounded-full transition-colors relative text-blue-400 bg-blue-400/10";
+                chatNotiDot.classList.add('hidden'); // ซ่อนจุดแจ้งเตือน
+                videoGrid.className = "flex-1 p-4 grid gap-4 transition-all duration-300 grid-cols-1 md:grid-cols-2 lg:grid-cols-2";
+            } else {
+                chatSidebar.classList.add('hidden');
+                chatSidebar.classList.remove('flex');
+                chatToggleBtn.className = "p-3 text-gray-300 hover:text-white hover:bg-[#3c4043] rounded-full transition-colors relative";
+                videoGrid.className = "flex-1 p-4 grid gap-4 transition-all duration-300 grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2";
+            }
+        }
+
+        // Event Listeners
+        chatToggleBtn.addEventListener('click', toggleChat);
+        document.getElementById('close-chat-btn').addEventListener('click', () => { if(isChatOpen) toggleChat(); });
+
+        micBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            if (isMuted) {
+                micBtn.className = "h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#ea4335] hover:bg-red-600 text-white";
+                micBtn.innerHTML = `<i data-lucide="mic-off" class="w-[22px] h-[22px]"></i>`;
+            } else {
+                micBtn.className = "h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#3c4043] hover:bg-[#4a4d51] text-white";
+                micBtn.innerHTML = `<i data-lucide="mic" class="w-[22px] h-[22px]"></i>`;
+            }
+            renderParticipants(); // อัปเดตวิดีโอเพื่อแสดงป้าย Mute
+        });
+
+        videoBtn.addEventListener('click', () => {
+            isVideoOff = !isVideoOff;
+            if (isVideoOff) {
+                videoBtn.className = "h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#ea4335] hover:bg-red-600 text-white";
+                videoBtn.innerHTML = `<i data-lucide="video-off" class="w-[22px] h-[22px]"></i>`;
+            } else {
+                videoBtn.className = "h-12 w-12 rounded-full flex items-center justify-center transition-all shadow-sm bg-[#3c4043] hover:bg-[#4a4d51] text-white";
+                videoBtn.innerHTML = `<i data-lucide="video" class="w-[22px] h-[22px]"></i>`;
+            }
+            renderParticipants(); // อัปเดตวิดีโอเพื่อซ่อน/แสดงกล้อง
+        });
+
+        chatInput.addEventListener('input', (e) => {
+            if (e.target.value.trim().length > 0) {
+                sendBtn.removeAttribute('disabled');
+                sendBtn.className = "p-1 rounded-full text-blue-600 hover:bg-blue-50";
+            } else {
+                sendBtn.setAttribute('disabled', 'true');
+                sendBtn.className = "p-1 rounded-full text-gray-300";
+            }
+        });
+
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            messages.push({
+                id: messages.length + 1,
+                sender: 'คุณ (สมชาย)',
+                time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+                text: text
+            });
+
+            chatInput.value = '';
+            sendBtn.setAttribute('disabled', 'true');
+            sendBtn.className = "p-1 rounded-full text-gray-300";
+            
+            renderMessages();
+        });
+
+        // กำหนดค่าเริ่มต้น
+        renderParticipants();
+        renderMessages();
+        lucide.createIcons(); // โหลดไอคอนตอนเริ่มต้น
+    </script>
+</body>
+</html>
